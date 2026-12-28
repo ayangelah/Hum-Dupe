@@ -8,7 +8,10 @@ This is a personal project. It isn't affiliated with or endorsed by Colgate.
 
 - Connects to the brush over Bluetooth, then starts, pauses and saves with the brush's motor
 - Guides you through 16 areas on a 3D mouth you can turn; each area fades from orange to white, and is pure white only at 100%
-- Shows coverage and duration after each brushing
+- Shows coverage and duration after each brushing, with a 14-day chart of either
+- Optional before and after steps: floss, mouthwash, tongue scraping, whitening, retainer
+- Offers whitening only when the product label's timing allows it, and not within 2 days of logging a sore, sensitive or bleeding mouth
+- Logs symptoms and possible triggers, then points out what tends to come before a symptom and whether it's followed by less brushing
 - Keeps history, streaks and settings in your browser, with copy, save and restore for backups
 - Angle check: only time at a fitting tilt counts. It starts with built-in angles, and one careful brushing teaches it yours
 
@@ -24,10 +27,23 @@ Tested against a simulated brush only. It hasn't been confirmed on a real brush 
 
 Only one app can be connected to the brush at a time, so close anything else that uses it. If it won't connect, the log is under **Settings → Brush trouble?**
 
+## First tests with a real brush
+
+1. In Chrome on a Mac, connect and check that the battery level appears.
+2. Start and stop the motor. The timer should follow within about a second.
+3. Do a full brushing and compare the time with a stopwatch.
+4. Brush the wrong area on purpose. It should stay orange.
+5. Do one careful brushing with **Settings → Teach it my angles**.
+6. Repeat on the iPhone in Bluefy, and check that the screen stays on.
+
+**Settings → Brush trouble? → Copy log and angles** has what's needed to track down problems, including the average tilt in each area.
+
 ## Limits
 
 - Without the angle check, coverage measures time spent, not where the brush was.
 - With it, coverage measures time at a fitting tilt. Several areas share similar tilts, so it can't prove which teeth were brushed.
+- Patterns are things that happened together, not proof of a cause, and aren't medical advice.
+- Brushings done without the page open aren't recorded.
 - History stays in one browser on one device. Use a backup to move it.
 
 ## How it talks to the brush
