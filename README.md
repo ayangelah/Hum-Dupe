@@ -13,7 +13,7 @@ This is a personal project. It isn't affiliated with or endorsed by Colgate.
 - Offers whitening only when the product label's timing allows it, and not within 2 days of logging a sore, sensitive or bleeding mouth
 - Logs symptoms and possible triggers, then points out what tends to come before a symptom and whether it's followed by less brushing
 - Keeps history, streaks and settings in your browser, with copy, save and restore for backups
-- Angle check: only time at a fitting tilt counts. It starts with built-in angles, and one careful brushing teaches it yours
+- Angle check: only time at a fitting tilt counts. An area that hasn't earned full credit holds for up to 5 extra seconds, as the original app did. It starts with built-in angles, and one careful brushing teaches it yours
 
 ## Status
 

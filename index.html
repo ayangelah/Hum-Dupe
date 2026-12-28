@@ -384,17 +384,23 @@ function step() {
   S.el += dt;
   let left = dt;
   while (left > 0 && S.z < 16) {
-    const room = each() - S.zones[S.z], use = Math.min(room, left);
-    S.zones[S.z] += use; left -= use; credit(use);
-    if (S.zones[S.z] >= each() - 1e-6) { if (S.sure === 'ok') S.eff[S.z] += S.pend; S.pend = 0; S.sure = S.verdict = null; S.z++; S.since = S.el; chime(S.z === 16); if (S.speed > 1 && S.z === 16) return end(); }
+    // An area ends once its time is up and it earned full credit. If it didn't, stay up to HOLD seconds longer, then move on anyway.
+    const E = each(), z = S.z, cap = E + (judging() ? HOLD : 0), over = S.zones[z] >= E - 1e-6;
+    const use = Math.min((over ? cap : E) - S.zones[z], left);
+    if (use > 0) { S.zones[z] += use; left -= use; credit(use); S.eff[z] = Math.min(E, S.eff[z]); }
+    const got = S.eff[z] + (S.sure === 'ok' ? S.pend : 0);
+    if (S.zones[z] >= cap - 1e-6 || (S.zones[z] >= E - 1e-6 && got >= E * .97)) {
+      if (S.sure === 'ok') S.eff[z] = Math.min(E, S.eff[z] + S.pend); S.pend = 0; S.sure = S.verdict = null; S.z++; S.since = S.el; chime(S.z === 16); if (S.speed > 1 && S.z === 16) return end();
+    }
   }
   draw();
 }
 // Time counts towards white. With the angle check running, only time at a fitting tilt counts;
 // moments it can't judge wait until the next clear reading in the same area.
+const HOLD = 5;
+const judging = () => S.src === 'brush' && !S.teach && store.angles && performance.now() - S.seen < 1000;
 function credit(t) {
-  const judged = S.src === 'brush' && !S.teach && store.angles && performance.now() - S.seen < 1000;
-  if (!judged) { S.eff[S.z] += t; return; }
+  if (!judging()) { S.eff[S.z] += t; return; }
   if (S.verdict === 'ok') { S.eff[S.z] += t + S.pend; S.pend = 0; S.sure = 'ok'; }
   else if (S.verdict === 'off') { S.pend = 0; S.sure = 'off'; }
   else S.pend += t;
@@ -789,8 +795,8 @@ function draw() {
     p = !S.on ? 'Start the brush to pick up where you left off.' : all ? 'Turn the brush off to save.' : S.z < 15 ? `Next: ${Z[S.z + 1].where.toLowerCase()}, ${Z[S.z + 1].face}` : 'Last area';
     if (S.src === 'timer' && S.on && all) p = 'Tap finish to save.';
     if (S.src === 'timer' && !S.on) p = '';
-    clock = all ? '+' + mmss(S.el - S.goal) : mmss(S.goal - S.el);
-    under = all ? 'extra' : `${Math.max(1, Math.ceil((each() - S.zones[S.z]) / S.speed))}s left here`;
+    clock = all ? '+' + mmss(S.el - S.goal) : mmss((15 - S.z) * each() + Math.max(0, each() - S.zones[S.z]));
+    under = all ? 'extra' : S.zones[S.z] >= each() ? 'a little longer here' : `${Math.max(1, Math.ceil((each() - S.zones[S.z]) / S.speed))}s left here`;
   } else if (last) {
     h = last.demo ? 'That’s the whole routine' : last.short ? 'Too short to save' : last.dur >= last.goal - 1 ? 'Full brushing done' : 'Brushing saved';
     p = last.demo ? 'Demos aren’t saved to your history.' : last.short ? 'Brushings under 10 seconds are skipped.' : 'Saved to your history.';
