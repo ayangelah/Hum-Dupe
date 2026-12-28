@@ -10,7 +10,7 @@ This is a personal project. It isn't affiliated with or endorsed by Colgate.
 - Guides you through 16 areas on a 3D mouth you can turn; each area fades from orange to white, and is pure white only at 100%
 - Shows coverage and duration after each brushing
 - Keeps history, streaks and settings in your browser, with copy, save and restore for backups
-- Optional angle check: teach it your angles once, and only time at a fitting tilt counts
+- Angle check: only time at a fitting tilt counts. It starts with built-in angles, and one careful brushing teaches it yours
 
 ## Status
 
@@ -32,9 +32,9 @@ Only one app can be connected to the brush at a time, so close anything else tha
 
 ## How it talks to the brush
 
-The page listens for motor status and asks for the battery level. If the angle check is on, it also turns on the motion stream. It doesn't change the brush's settings, clock, firmware or stored recordings.
+The page listens for motor status and asks for the battery level. While the angle check is on, it also turns on the motion stream. It doesn't change the brush's settings, clock, firmware or stored recordings.
 
 ## Credits
 
 - **3D teeth:** adapted from [Z-Anatomy](https://www.z-anatomy.com/) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), based on [BodyParts3D](https://lifesciencedb.jp/bp3d/), © The Database Center for Life Science ([CC BY-SA 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/)), by way of [dental-knowledge-base](https://github.com/Madmin27/dental-knowledge-base). Changes: crowns only, simplified, surfaces labelled, jaws opened, recolored. The adapted model data inside `index.html` is shared under CC BY-SA 4.0.
-- **Bluetooth details:** worked out from the notes in [hum-local](https://github.com/qayshp/hum-local). No code from that project is included.
+- **Bluetooth details:** worked out from the notes in [hum-local](https://github.com/qayshp/hum-local). The built-in starting angles are a simplified fit to the ranges that project measured from Colgate's app. No code or data tables from it are included.

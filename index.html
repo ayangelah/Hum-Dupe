@@ -160,7 +160,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-deco
   <p id="teachState"></p>
   <label for="hand">Brushing hand<select id="hand"><option value="1">Right</option><option value="0">Left</option></select></label>
   <label for="angles">Check my angle<input type="checkbox" id="angles"></label>
-  <div class="row"><button id="teach">Teach it my angles</button></div>
+  <div class="row"><button id="teach">Teach it my angles</button><button id="startAngles" hidden>Go back to starting angles</button></div>
 
   <h3>Back up your history</h3>
   <p>History lives only in this browser on this device. Copy a backup now and then, and paste it here to restore.</p>
@@ -171,7 +171,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-deco
 
   <details><summary>Brush trouble?</summary>
     <p>Make sure no other phone or app is connected to the brush, and press its button once to wake it. If it’s missing from the list, look through everything nearby.</p>
-    <div class="row"><button id="connectAll">Show all Bluetooth devices</button><button id="copyLog">Copy log</button></div>
+    <div class="row"><button id="connectAll">Show all Bluetooth devices</button><button id="copyLog">Copy log and angles</button></div>
     <div id="log"></div>
   </details>
   <details><summary>About the 3D teeth</summary>
@@ -233,7 +233,7 @@ const teeth = [...$('map').querySelectorAll('.t')];
 
 /* ---------- Storage ---------- */
 const KEY = 'brushmap.v1';
-const fresh = () => ({v: 1, goal: 120, sound: true, hand: 1, angles: false, taught: null, view: null, log: []});
+const fresh = () => ({v: 2, goal: 120, sound: true, hand: 1, angles: true, taught: null, view: null, log: []});
 const num = (v, lo, hi) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
 function cleanSession(s) {
   const at = num(s?.at, 0, 8.6e15), dur = num(s?.dur, 0, 7200);
@@ -245,14 +245,15 @@ function cleanSession(s) {
 }
 function cleanTaught(t) {
   if (!Array.isArray(t) || t.length !== 16) return null;
-  const r = t.map(z => z && Array.isArray(z.g) && z.g.length === 3 && z.g.every(v => num(v, -1, 1) !== null) && num(z.tol, 0, 90) !== null ? {g: z.g.map(Number), tol: z.tol} : null);
+  const spot = p => p && Array.isArray(p.g) && p.g.length === 3 && p.g.every(v => num(v, -1, 1) !== null) && num(p.tol, 0, 90) !== null ? {g: p.g.map(Number), tol: p.tol} : null;
+  const r = t.map(z => { const l = (Array.isArray(z) ? z : [z]).slice(0, 2).map(spot).filter(Boolean); return l.length ? l : null; });
   return r.some(Boolean) ? r : null;
 }
 let store = fresh(), canStore = true;
 try {
   const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (raw) store = {...fresh(), goal: [120, 150, 180].includes(raw.goal) ? raw.goal : 120, sound: raw.sound !== false,
-    hand: raw.hand === 0 ? 0 : 1, angles: !!raw.angles, taught: cleanTaught(raw.taught), view: num(raw.view?.yaw, -4, 4) !== null && num(raw.view?.pitch, -1.45, 1.45) !== null ? {yaw: raw.view.yaw, pitch: raw.view.pitch} : null, log: (raw.log || []).map(cleanSession).filter(Boolean)};
+    hand: raw.hand === 0 ? 0 : 1, angles: raw.v >= 2 ? !!raw.angles : true, taught: cleanTaught(raw.taught), view: num(raw.view?.yaw, -4, 4) !== null && num(raw.view?.pitch, -1.45, 1.45) !== null ? {yaw: raw.view.yaw, pitch: raw.view.pitch} : null, log: (raw.log || []).map(cleanSession).filter(Boolean)};
 } catch { canStore = false; }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); canStore = true; } catch { canStore = false; } };
 navigator.storage?.persist?.().catch?.(() => {});
@@ -316,7 +317,7 @@ function step() {
 // Time counts towards white. With the angle check running, only time at a fitting tilt counts;
 // moments it can't judge wait until the next clear reading in the same area.
 function credit(t) {
-  const judged = S.src === 'brush' && !S.teach && store.angles && store.taught?.[S.z] && performance.now() - S.seen < 1000;
+  const judged = S.src === 'brush' && !S.teach && store.angles && performance.now() - S.seen < 1000;
   if (!judged) { S.eff[S.z] += t; return; }
   if (S.verdict === 'ok') { S.eff[S.z] += t + S.pend; S.pend = 0; S.sure = 'ok'; }
   else if (S.verdict === 'off') { S.pend = 0; S.sure = 'off'; }
@@ -332,13 +333,36 @@ function end() {
     store.log.push({at: s.at, dur: Math.round(s.el * 10) / 10, goal: s.goal, src: s.src, zones: s.zones.map(v => Math.round(v * 10) / 10), eff: s.eff.map(v => Math.round(v * 100) / 100),
       fit: s.fit.some(f => f[1]) ? s.fit.map(f => f[1] ? Math.round(f[0] / f[1] * 100) / 100 : null) : null});
   }
-  if (s.teach) { last.taught = learn(s.samples); teaching = false; }
+  if (s.teach) {
+    last.taught = learn(s.samples); teaching = false;
+    const odd = last.taught.odd; if (last.taught.n >= 12 && odd.length) queueMicrotask(() => note(`Your angle was far from the usual one here: ${odd.map(z => `${Z[z].where.toLowerCase()} ${Z[z].face}`).join('; ')}. If you were off those teeth, teach it again. If you were on them, leave it.`));
+  }
   persist();
   if (!canStore && !demo && !short) note('This browser wouldn’t save the brushing. Private browsing often causes that.');
   draw();
 }
 
-/* ---------- Angle check: compare gravity's direction in the handle with a taught one ---------- */
+/* ---------- Angle check: is the handle's tilt one that fits this area? ---------- */
+// Starting angles, in brushing order: [roll, half-width, pitch, half-width] in degrees, two sets where the handle can come from either side.
+// My own simplified fit to the angle ranges that hum-local measured from Colgate Connect (github.com/qayshp/hum-local, docs/angle-map.md).
+const START = [
+  [[-62, 53, -55, 110]], [[-65, 47, -1, 71], [65, 47, -1, 71]], [[62, 53, -55, 110]], [[0, 49, -57, 110]],
+  [[-20, 65, -63, 110]], [[0, 93, -2, 78]], [[55, 60, -63, 110]], [[0, 49, -57, 110]],
+  [[-115, 44, -67, 110]], [[-110, 56, -1, 70], [110, 56, -1, 70]], [[115, 44, -67, 110]], [[177, 42, -65, 110]],
+  [[-135, 52, -66, 109]], [[180, 104, 0, 76]], [[158, 67, -63, 110]], [[-177, 42, -65, 110]],
+];
+const deg = 180 / Math.PI, around = d => ((d + 180) % 360 + 360) % 360 - 180;
+const tilt = u => [Math.atan2(u[1], u[2]) * deg, -Math.asin(Math.min(1, Math.max(-1, u[0]))) * deg];   // gravity direction -> roll, pitch
+function startFit(z, u) {
+  const [roll, pitch] = tilt(u); if (Math.abs(pitch) > 85) return null;       // roll means nothing when the handle is vertical
+  const far = Math.min(...START[z].map(([r, w, p, h]) => (around(roll - r) / w) ** 4 + ((pitch - p) / h) ** 4));
+  return far <= 1 ? 'ok' : far > 1.75 ? 'off' : null;                         // unsure close to the edge
+}
+function taughtFit(spots, u) {
+  const over = Math.min(...spots.map(p => apart(u, p.g) - p.tol));
+  return over <= 0 ? 'ok' : over > 12 ? 'off' : null;
+}
+const fitFor = (z, u) => store.taught?.[z] ? taughtFit(store.taught[z], u) : startFit(z, u);
 let g = null, gCount = 0;
 function resetGravity() { g = null; gCount = 0; }
 const unit = v => { const n = Math.hypot(...v); return n ? v.map(x => x / n) : null; };
@@ -352,21 +376,31 @@ function motion(v) {
   if (gCount < 40 || S.el - (S.since || 0) < 1.5) { S.verdict = null; return; }   // time to move over
   const u = unit(g); if (!u) return;
   if (S.teach) { if (gCount % 5 === 0) S.samples[S.z].push(u); return; }
-  const t = store.angles && store.taught?.[S.z]; if (!t) { S.verdict = null; return; }
-  const d = apart(u, t.g), f = S.fit[S.z];
-  if (d <= t.tol) { S.verdict = 'ok'; f[0]++; f[1]++; } else { f[1]++; S.verdict = d > t.tol + 12 ? 'off' : null; }
+  if (!store.angles) { S.verdict = null; return; }
+  const f = S.fit[S.z]; S.verdict = fitFor(S.z, u); f[1]++; if (S.verdict === 'ok') f[0]++;
+}
+const middle = l => unit([0, 1, 2].map(i => l.reduce((a, u) => a + u[i], 0)));
+function spotOf(list) {
+  const m = middle(list); if (!m) return null;
+  const ds = list.map(u => apart(u, m)).sort((a, b) => a - b), wide = ds[Math.floor(ds.length * .9)];
+  return {g: m.map(x => Math.round(x * 1e4) / 1e4), tol: Math.round(Math.min(60, Math.max(25, wide + 12))), wide};
 }
 function learn(samples) {
   const r = samples.map(list => {
     if (list.length < 15) return null;
-    const m = unit([0, 1, 2].map(i => list.reduce((s, u) => s + u[i], 0))); if (!m) return null;
-    const ds = list.map(u => apart(u, m)).sort((a, b) => a - b);
-    return {g: m.map(x => Math.round(x * 1e4) / 1e4), tol: Math.round(Math.min(60, Math.max(25, ds[Math.floor(ds.length * .9)] + 12)))};
+    let spots = [spotOf(list)];
+    if (!spots[0] || spots[0].wide > 40) {                                    // held two ways, as on front teeth: learn both
+      const far = (l, u) => l.reduce((a, b) => apart(b, u) > apart(a, u) ? b : a); let a = far(list, list[0]), b = far(list, a), two;
+      for (let k = 0; k < 6; k++) { two = [[], []]; for (const u of list) two[apart(u, a) <= apart(u, b) ? 0 : 1].push(u); a = middle(two[0]) || a; b = middle(two[1]) || b; }
+      const big = two.filter(l => l.length >= list.length * .2).map(spotOf).filter(Boolean); if (big.length) spots = big;
+    }
+    spots = spots.filter(Boolean).map(({g, tol}) => ({g, tol})); return spots.length ? spots : null;
   });
   const n = r.filter(Boolean).length;
   if (n >= 12) { store.taught = r; store.angles = true; }
-  return n;
+  return {n, odd: r.flatMap((l, z) => l && l.every(p => startFit(z, p.g) === 'off') ? [z] : [])};
 }
+const angleTable = () => ['Angles (roll, pitch, allowance):', ...Z.map((z, i) => `${z.where}, ${z.face}: ` + (store.taught?.[i] ? store.taught[i].map(p => tilt(p.g).map(Math.round).join(', ') + ', ' + p.tol).join(' | ') : 'starting angles'))].join('\n');
 
 /* ---------- Bluetooth ---------- */
 const svc = n => `0${n}000000-a1d0-4989-b640-cfb64e5c34e0`, chr = (c, s) => `0${c}00000${s}-55d0-4989-b640-cfb64e5c34e0`;
@@ -401,7 +435,7 @@ async function open() {
   await motionOn();
 }
 async function motionOn() {
-  if (link !== 'on' || stream || !(teaching || (store.angles && store.taught))) return;
+  if (link !== 'on' || stream || !(teaching || store.angles)) return;
   try {
     const s = await limit(dev.gatt.getPrimaryService(SENSORS), 10000, 'Finding motion');
     const raw = await s.getCharacteristic(RAW), ctl = await s.getCharacteristic(STREAM);
@@ -583,7 +617,7 @@ function draw() {
   } else if (last) {
     h = last.demo ? 'That’s the whole routine' : last.short ? 'Too short to save' : last.dur >= last.goal - 1 ? 'Full brushing done' : 'Brushing saved';
     p = last.demo ? 'Demos aren’t saved to your history.' : last.short ? 'Brushings under 10 seconds are skipped.' : 'Saved to your history.';
-    if (last.taught !== null && last.taught !== undefined) p = last.taught >= 12 ? 'Angles learned. I’ll check them from your next brushing.' : 'Not enough motion to learn your angles. Try a full brushing.';
+    if (last.taught) p = last.taught.n >= 12 ? 'Now using your angles.' : 'Not enough motion to learn your angles. Try a full brushing.';
     if (last.past) { h = when(last.past); p = ''; }
     clock = '';
   } else {
@@ -638,10 +672,9 @@ function show(v) {
 }
 function drawSettings() {
   $('goal').value = store.goal; $('sound').checked = store.sound; $('hand').value = store.hand;
-  $('angles').checked = store.angles && !!store.taught; $('angles').disabled = !store.taught;
+  $('angles').checked = store.angles; $('startAngles').hidden = !store.taught;
   $('teach').textContent = store.taught ? 'Teach it again' : 'Teach it my angles';
-  $('teachState').textContent = store.taught ? 'While this is on, only time at the angles you taught it turns an area white. A right angle can’t prove the bristles are on the right teeth.'
-    : 'Do one careful brushing while following the map. After that, only time at the right tilt turns an area white. Until then, time alone counts.';
+  $('teachState').textContent = (store.taught ? 'Using the angles you taught it.' : 'Using built-in starting angles. Teach it yours with one careful brushing to make it more accurate for you.') + ' While this is on, only time at a fitting tilt turns an area white. Several areas share similar tilts, so it can’t prove which teeth you brushed.';
 }
 
 /* ---------- Controls ---------- */
@@ -656,9 +689,10 @@ $('openSettings').onclick = () => { drawSettings(); $('backupMsg').textContent =
 $('closeSettings').onclick = () => $('settings').close();
 $('goal').onchange = e => { store.goal = +e.target.value; persist(); draw(); };
 $('sound').onchange = e => { store.sound = e.target.checked; persist(); wakeAudio(); };
-$('hand').onchange = e => { store.hand = +e.target.value; store.taught = null; store.angles = false; persist(); drawSettings(); };   // angles differ by hand
+$('hand').onchange = e => { store.hand = +e.target.value; store.taught = null; persist(); drawSettings(); motionOff().then(motionOn); };   // taught angles belong to one hand
 $('angles').onchange = e => { store.angles = e.target.checked; persist(); store.angles ? motionOn() : motionOff(); };
 $('teach').onclick = () => { if (S) return; teaching = true; last = null; $('settings').close(); show('brush'); if (link === 'on') motionOn(); else note('Connect your brush, then do one full brushing. Stay on each area until the map moves on.'); };
+$('startAngles').onclick = () => { store.taught = null; persist(); drawSettings(); };
 $('more').onclick = () => { shown += 20; drawHistory(); };
 $('list').onclick = e => { const v = e.target.closest('[data-see]'), one = v && store.log.find(s => s.at === +v.dataset.see);
   if (one) { if (!S) last = {...one, past: one.at}; show('brush'); return; }
@@ -675,7 +709,7 @@ $('restore').onclick = () => { try {
   store.log.push(...add); store.taught ??= cleanTaught(d.taught); persist(); $('paste').value = ''; drawSettings();
   $('backupMsg').textContent = add.length ? `Restored ${add.length} brushing${add.length > 1 ? 's' : ''}.` : 'Everything in that backup is already here.';
 } catch { $('backupMsg').textContent = 'That doesn’t look like a Brush Map backup.'; } };
-$('copyLog').onclick = () => copyText(lines.join('\n'));
+$('copyLog').onclick = () => copyText(lines.join('\n') + '\n\n' + angleTable());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S) { S.tick = performance.now(); keepAwake(true); } });
 
 draw();
